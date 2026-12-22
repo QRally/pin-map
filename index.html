@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RODGE PinMap</title>
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #0e0e0e;
+      --surface-2: #181818;
+      --border: #2a2a2a;
+      --text: #f5f5f5;
+      --muted: #8e8e93;
+      --removed: #ffd700;
+      --refitted: #ff3b30;
+      --torqued: #00ff66;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-weight: 800;
+      font-size: 13.5px;
+      letter-spacing: 0.06em;
+      color: var(--removed);
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+
+    .corner-input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      width: 100%;
+      max-width: 210px;
+      user-select: text;
+    }
+
+    .counters {
+      display: flex;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .pill {
+      padding: 4px 7px;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+
+    .pill.removed { color: var(--removed); border-color: rgba(255, 215, 0, 0.35); }
+    .pill.refitted { color: var(--refitted); border-color: rgba(255, 59, 48, 0.35); }
+    .pill.torqued { color: var(--torqued); border-color: rgba(0, 255, 102, 0.35); }
+
+    .toolbar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .mode-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface);
+    }
+
+    .mode-btn {
+      border: 0;
+      border-radius: 0;
+      padding: 7px 11px;
+      font-size: 12.5px;
+      font-weight: 800;
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .mode-btn.active.enter {
+      background: var(--removed);
+      color: #000000;
+    }
+
+    .mode-btn.active.view {
+      background: var(--torqued);
+      color: #000000;
+    }
+
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    button:active { transform: scale(0.97); }
+    button.primary { background: var(--removed); color: #000000; border-color: var(--removed); }
+    button.danger { color: var(--refitted); border-color: rgba(255, 59, 48, 0.45); }
+
+    .sr-file {
+      position: fixed;
+      left: -9999px;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+    }
+
+    main {
+      flex: 1;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 8px 10px;
+      background: var(--bg);
+    }
+
+    main.drag-over .empty-state,
+    main.drag-over .canvas-wrap {
+      outline: 2px dashed var(--removed);
+      outline-offset: 4px;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      max-width: 340px;
+      padding: 22px;
+      border: 1px dashed var(--border);
+      border-radius: 12px;
+    }
+
+    .empty-state h2 { margin: 0 0 8px 0; color: var(--text); font-size: 18px; }
+    .empty-state p { margin: 0 0 14px 0; font-size: 13.5px; line-height: 1.45; }
+
+    .empty-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .canvas-wrap {
+      position: relative;
+      display: none;
+      max-width: 100%;
+      max-height: 100%;
+      line-height: 0;
+      touch-action: none;
+    }
+
+    .canvas-wrap.has-photo { display: inline-block; }
+
+    #photo {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100dvh - 230px);
+      width: auto;
+      height: auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      pointer-events: none;
+    }
+
+    .pin-layer {
+      position: absolute;
+      inset: 0;
+      cursor: crosshair;
+    }
+
+    .pin-layer.view-mode {
+      cursor: default;
+    }
+
+    .pin {
+      position: absolute;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 13px;
+      color: #000000;
+      border: 2px solid #000000;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+      cursor: grab;
+      touch-action: none;
+      z-index: 2;
+    }
+
+    .pin.removed { background: var(--removed); }
+    .pin.refitted { background: var(--refitted); color: #ffffff; }
+    .pin.torqued { background: var(--torqued); }
+    .pin.selected { outline: 3px solid #ffffff; outline-offset: 2px; z-index: 5; }
+
+    .inspector {
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      padding: 10px 12px;
+      flex-shrink: 0;
+      display: none;
+    }
+
+    .inspector.open { display: block; }
+
+    .inspector-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .pin-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 13px;
+      color: #000000;
+      flex-shrink: 0;
+    }
+
+    .pin-badge.removed { background: var(--removed); }
+    .pin-badge.refitted { background: var(--refitted); color: #ffffff; }
+    .pin-badge.torqued { background: var(--torqued); }
+
+    .inspector input[type="text"],
+    .inspector textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 14px;
+      user-select: text;
+      font-family: inherit;
+    }
+
+    .inspector textarea { resize: none; height: 48px; margin-bottom: 8px; }
+
+    .status-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .status-btn { justify-content: center; padding: 9px 8px; font-size: 12.5px; font-weight: 800; text-transform: uppercase; }
+    .status-btn.active.removed { background: var(--removed); color: #000; border-color: var(--removed); }
+    .status-btn.active.refitted { background: var(--refitted); color: #fff; border-color: var(--refitted); }
+    .status-btn.active.torqued { background: var(--torqued); color: #000; border-color: var(--torqued); }
+
+    .hint-bar {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      padding: 7px 10px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .status-msg {
+      font-size: 11.5px;
+      color: var(--removed);
+      margin-left: auto;
+      white-space: nowrap;
+    }
+    header { flex-wrap: wrap; }
+    .corner-input { flex: 1; min-width: 120px; max-width: 320px; font-size: 16px; }
+    .counters { flex-wrap: wrap; }
+    .inspector input[type="text"], .inspector textarea { font-size: 16px; min-width: 0; }
+    main { min-height: 0; }
+    #photo { max-height: none; max-width: none; }
+    .canvas-wrap { touch-action: manipulation; flex-shrink: 0; }
+    button:disabled { opacity: 0.4; cursor: default; }
+    .more { position: relative; }
+    .more summary { list-style: none; cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; font-weight: 600; }
+    .more summary::-webkit-details-marker { display: none; }
+    .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+    .status-msg { white-space: normal; }
+    .parts { position: absolute; inset: 0; z-index: 10; overflow-y: auto; background: var(--bg); padding: 10px 12px; }
+    .parts[hidden] { display: none; }
+    .parts button { width: 100%; justify-content: flex-start; margin-bottom: 6px; text-align: left; white-space: normal; }
+    .parts p { color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">RODGE PinMap</div>
+    <input id="cornerName" class="corner-input" type="text" placeholder="Job name" aria-label="Job name" />
+    <div class="counters">
+      <span id="cntRemoved" class="pill removed">Removed 0</span>
+      <span id="cntRefitted" class="pill refitted">Refitted 0</span>
+      <span id="cntTorqued" class="pill torqued">Torqued 0</span>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <div class="mode-toggle" role="group" aria-label="Pin mode">
+      <button id="modeEnterBtn" class="mode-btn enter active" type="button">Enter Pin</button>
+      <button id="modeViewBtn" class="mode-btn view" type="button">View Pin</button>
+    </div>
+    <button id="loadPhotoBtn" class="primary" type="button">Photo</button>
+    <button id="undoBtn" type="button" disabled>Undo</button>
+    <button id="listBtn" type="button">Parts list</button>
+    <details id="moreMenu" class="more">
+      <summary>More</summary>
+      <div class="menu">
+        <button id="urlPhotoBtn" type="button">Image URL</button>
+        <button id="imageBtn" type="button">Save marked-up image</button>
+        <button id="exportBtn" type="button">Back up job (JSON)</button>
+        <button id="importBtn" type="button">Restore job (JSON)</button>
+        <button id="clearPinsBtn" class="danger" type="button">Clear pins</button>
+      </div>
+    </details>
+    <span id="statusMsg" class="status-msg"></span>
+  </div>
+
+  <input id="photoInput" class="sr-file" type="file" accept="image/*" />
+  <input id="importInput" class="sr-file" type="file" accept="application/json,.json" />
+
+  <main id="dropZone">
+    <div id="emptyState" class="empty-state">
+      <h2>Teardown Pin Map</h2>
+      <p>Load a teardown photo, then tap it to pin each part or fastener.</p>
+      <div class="empty-actions">
+        <button id="emptyLoadBtn" class="primary" type="button">Choose Photo</button>
+        <button id="emptyUrlBtn" type="button">Paste URL</button>
+      </div>
+    </div>
+
+    <div id="canvasWrap" class="canvas-wrap">
+      <img id="photo" alt="Teardown reference" />
+      <div id="pinLayer" class="pin-layer"></div>
+    </div>
+    <div id="parts" class="parts" hidden></div>
+  </main>
+
+  <div id="hintBar" class="hint-bar">
+    Enter Pin: tap photo to drop &bull; View Pin: tap pins to inspect &bull; Drag any pin to nudge
+  </div>
+
+  <section id="inspector" class="inspector">
+    <div class="inspector-top">
+      <span id="inspBadge" class="pin-badge removed">1</span>
+      <input id="inspLabel" type="text" placeholder="Part / fastener name (e.g. Return spring)" aria-label="Part name" />
+      <button id="deletePinBtn" class="danger" type="button">Del</button>
+      <button id="closeInspBtn" type="button">Done</button>
+    </div>
+    <textarea id="inspNote" placeholder="Notes, tool size, grease/threadlock, torque spec..."></textarea>
+    <div class="status-bar">
+      <button class="status-btn removed" data-status="removed" type="button">Removed</button>
+      <button class="status-btn refitted" data-status="refitted" type="button">Refitted</button>
+      <button class="status-btn torqued" data-status="torqued" type="button">Torqued</button>
+    </div>
+  </section>
+
+  <script>
+    const STORAGE_KEY = 'rodge_teardown_pinmap_v3';
+
+    let state = {
+      corner: '',
+      photoDataUrl: null,
+      pins: [],
+      nextId: 1
+    };
+
+    let mode = 'enter'; // 'enter' | 'view'
+    let selectedId = null;
+    let draggingPinId = null;
+    let didDrag = false;
+    let dragSnap = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    const cornerNameEl = document.getElementById('cornerName');
+    const modeEnterBtnEl = document.getElementById('modeEnterBtn');
+    const modeViewBtnEl = document.getElementById('modeViewBtn');
+    const photoInputEl = document.getElementById('photoInput');
+    const importInputEl = document.getElementById('importInput');
+    const loadPhotoBtnEl = document.getElementById('loadPhotoBtn');
+    const emptyLoadBtnEl = document.getElementById('emptyLoadBtn');
+    const urlPhotoBtnEl = document.getElementById('urlPhotoBtn');
+    const emptyUrlBtnEl = document.getElementById('emptyUrlBtn');
+    const importBtnEl = document.getElementById('importBtn');
+    const exportBtnEl = document.getElementById('exportBtn');
+    const clearPinsBtnEl = document.getElementById('clearPinsBtn');
+    const statusMsgEl = document.getElementById('statusMsg');
+    const dropZoneEl = document.getElementById('dropZone');
+    const emptyStateEl = document.getElementById('emptyState');
+    const canvasWrapEl = document.getElementById('canvasWrap');
+    const photoEl = document.getElementById('photo');
+    const pinLayerEl = document.getElementById('pinLayer');
+    const hintBarEl = document.getElementById('hintBar');
+
+    const inspectorEl = document.getElementById('inspector');
+    const inspBadgeEl = document.getElementById('inspBadge');
+    const inspLabelEl = document.getElementById('inspLabel');
+    const inspNoteEl = document.getElementById('inspNote');
+    const deletePinBtnEl = document.getElementById('deletePinBtn');
+    const closeInspBtnEl = document.getElementById('closeInspBtn');
+    const statusBtns = document.querySelectorAll('.status-btn');
+
+    const cntRemovedEl = document.getElementById('cntRemoved');
+    const cntRefittedEl = document.getElementById('cntRefitted');
+    const cntTorquedEl = document.getElementById('cntTorqued');
+
+    const history = [];
+    const undoBtnEl = document.getElementById('undoBtn');
+    const partsEl = document.getElementById('parts');
+    const moreMenuEl = document.getElementById('moreMenu');
+
+    function snapshot() {
+      return { corner: state.corner, photo: state.photoDataUrl, pins: JSON.stringify(state.pins), nextId: state.nextId };
+    }
+
+    function remember(snap = snapshot()) {
+      history.push(snap);
+      if (history.length > 50) history.shift();
+      undoBtnEl.disabled = false;
+    }
+
+    function undo() {
+      const s = history.pop();
+      if (!s) return;
+      state = { corner: s.corner, photoDataUrl: s.photo, pins: JSON.parse(s.pins), nextId: s.nextId };
+      selectedId = null;
+      undoBtnEl.disabled = !history.length;
+      saveState();
+      render();
+    }
+
+    function cleanPins(list) {
+      const used = new Set();
+      return list.filter(p => p && Number.isFinite(p.x) && Number.isFinite(p.y)).map(p => {
+        let id = Number.isInteger(p.id) && p.id > 0 ? p.id : 1;
+        while (used.has(id)) id++;
+        used.add(id);
+        return {
+          id,
+          x: Math.min(100, Math.max(0, p.x)),
+          y: Math.min(100, Math.max(0, p.y)),
+          label: String(p.label || ''),
+          note: String(p.note || ''),
+          status: ['removed', 'refitted', 'torqued'].includes(p.status) ? p.status : 'removed'
+        };
+      });
+    }
+
+    // Size the photo to whatever space is left, so pins stay aligned and nothing is cut off
+    function fitPhoto() {
+      if (!photoEl.naturalWidth) return;
+      const css = getComputedStyle(dropZoneEl);
+      const w = dropZoneEl.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight);
+      const h = dropZoneEl.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+      const scale = Math.min(w / photoEl.naturalWidth, h / photoEl.naturalHeight);
+      photoEl.style.width = `${Math.floor(photoEl.naturalWidth * scale)}px`;
+      photoEl.style.height = `${Math.floor(photoEl.naturalHeight * scale)}px`;
+    }
+
+    function usePhoto(src) {
+      if (state.pins.length && !confirm('Start a new photo? Current pins will be cleared (Undo brings them back).')) return;
+      remember();
+      state.photoDataUrl = src;
+      state.pins = [];
+      state.nextId = 1;
+      selectedId = null;
+      partsEl.hidden = true;
+      render();
+      setStatus('Photo loaded');
+      saveState();
+    }
+
+    // Shrink large camera photos so they fit in browser storage
+    function shrink(dataUrl) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => {
+          const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * k);
+          c.height = Math.round(img.height * k);
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = reject;
+        img.src = dataUrl;
+      });
+    }
+
+    function fileName(ext) {
+      const slug = (state.corner || 'teardown').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      return `${slug || 'teardown'}-pins.${ext}`;
+    }
+
+    function download(blob, name) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function saveImage() {
+      if (!state.photoDataUrl || !photoEl.naturalWidth) return setStatus('Load a photo first');
+      const c = document.createElement('canvas');
+      c.width = photoEl.naturalWidth;
+      c.height = photoEl.naturalHeight;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(photoEl, 0, 0);
+      const r = Math.max(12, Math.max(c.width, c.height) / 55);
+      const colours = { removed: '#ffd700', refitted: '#ff3b30', torqued: '#00ff66' };
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `900 ${r}px sans-serif`;
+      ctx.lineWidth = r / 7;
+      state.pins.forEach(p => {
+        const x = p.x / 100 * c.width, y = p.y / 100 * c.height;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fillStyle = colours[p.status];
+        ctx.fill();
+        ctx.strokeStyle = '#000';
+        ctx.stroke();
+        ctx.fillStyle = p.status === 'refitted' ? '#fff' : '#000';
+        ctx.fillText(p.id, x, y);
+      });
+      try {
+        c.toBlob(b => b && download(b, fileName('png')), 'image/png');
+      } catch (_) {
+        setStatus('That web image cannot be saved. Load it as a file instead.');
+      }
+    }
+
+    function renderParts() {
+      partsEl.innerHTML = '';
+      if (!state.pins.length) {
+        const p = document.createElement('p');
+        p.textContent = 'No pins yet.';
+        partsEl.appendChild(p);
+      }
+      state.pins.forEach(pin => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        const badge = document.createElement('span');
+        badge.className = `pin-badge ${pin.status}`;
+        badge.textContent = pin.id;
+        const text = document.createElement('span');
+        text.textContent = `${pin.label || 'Unnamed part'} (${pin.status})` + (pin.note ? `: ${pin.note}` : '');
+        row.append(badge, text);
+        row.addEventListener('click', () => { partsEl.hidden = true; selectPin(pin.id); });
+        partsEl.appendChild(row);
+      });
+    }
+
+    function setStatus(msg) {
+      statusMsgEl.textContent = msg;
+      clearTimeout(setStatus._t);
+      setStatus._t = setTimeout(() => { statusMsgEl.textContent = ''; }, 3500);
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      modeEnterBtnEl.classList.toggle('active', mode === 'enter');
+      modeViewBtnEl.classList.toggle('active', mode === 'view');
+      pinLayerEl.classList.toggle('view-mode', mode === 'view');
+      hintBarEl.textContent = mode === 'enter'
+        ? 'Enter Pin: tap photo to drop • Drag pin to nudge • Tap pin to inspect'
+        : 'View Pin: tap pins to read/edit notes & status • Drag pin to nudge • No new pins';
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          state = {
+            corner: parsed.corner === 'Rear Drum Brake' ? '' : (parsed.corner || ''),
+            photoDataUrl: parsed.photoDataUrl || null,
+            pins: Array.isArray(parsed.pins) ? parsed.pins : [],
+            nextId: parsed.nextId || 1
+          };
+        }
+      } catch (_) {}
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, photoDataUrl: null }));
+          setStatus('Photo in memory only');
+        } catch (_) {}
+      }
+    }
+
+    function updateCounters() {
+      cntRemovedEl.textContent = `Removed ${state.pins.filter(p => p.status === 'removed').length}`;
+      cntRefittedEl.textContent = `Refitted ${state.pins.filter(p => p.status === 'refitted').length}`;
+      cntTorquedEl.textContent = `Torqued ${state.pins.filter(p => p.status === 'torqued').length}`;
+    }
+
+    function applyPhotoFile(file) {
+      if (!file || !file.type.startsWith('image/')) {
+        setStatus('Select an image file');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => shrink(reader.result).then(usePhoto, () => setStatus('Could not open that image'));
+      reader.onerror = () => setStatus('Viewer blocked file read');
+      reader.readAsDataURL(file);
+    }
+
+    function render() {
+      cornerNameEl.value = state.corner;
+      pinLayerEl.classList.toggle('view-mode', mode === 'view');
+
+      if (state.photoDataUrl) {
+        photoEl.src = state.photoDataUrl;
+        canvasWrapEl.classList.add('has-photo');
+        emptyStateEl.style.display = 'none';
+      } else {
+        canvasWrapEl.classList.remove('has-photo');
+        emptyStateEl.style.display = 'block';
+      }
+
+      fitPhoto();
+      pinLayerEl.innerHTML = '';
+      state.pins.forEach(pin => {
+        const el = document.createElement('div');
+        el.className = `pin ${pin.status}` + (pin.id === selectedId ? ' selected' : '');
+        el.style.left = `${pin.x}%`;
+        el.style.top = `${pin.y}%`;
+        el.textContent = pin.id;
+        el.title = pin.label || `Pin ${pin.id}`;
+
+        el.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          draggingPinId = pin.id;
+          dragSnap = snapshot();
+          didDrag = false;
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          el.setPointerCapture(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (draggingPinId !== pin.id) return;
+          if (Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY) > 4) didDrag = true;
+          if (!didDrag) return; // a tap should not nudge the pin
+          const rect = pinLayerEl.getBoundingClientRect();
+          const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));
+          const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100));
+          pin.x = Number(x.toFixed(2));
+          pin.y = Number(y.toFixed(2));
+          el.style.left = `${pin.x}%`;
+          el.style.top = `${pin.y}%`;
+        });
+
+        el.addEventListener('pointerup', (e) => {
+          if (draggingPinId !== pin.id) return;
+          el.releasePointerCapture(e.pointerId);
+          draggingPinId = null;
+          if (didDrag) {
+            remember(dragSnap);
+            saveState();
+          } else {
+            selectPin(pin.id, false);
+          }
+        });
+
+        el.addEventListener('pointercancel', () => {
+          if (draggingPinId !== pin.id) return;
+          draggingPinId = null;
+          if (didDrag) { remember(dragSnap); saveState(); }
+        });
+
+        pinLayerEl.appendChild(el);
+      });
+
+      updateCounters();
+      renderInspector();
+      renderParts();
+      fitPhoto();
+    }
+
+    function selectPin(id, focusLabel = false) {
+      selectedId = id;
+      render();
+      if (focusLabel && id !== null) {
+        inspLabelEl.focus();
+      }
+    }
+
+    function renderInspector() {
+      const pin = state.pins.find(p => p.id === selectedId);
+      if (!pin) {
+        inspectorEl.classList.remove('open');
+        hintBarEl.style.display = 'block';
+        return;
+      }
+      hintBarEl.style.display = 'none';
+      inspectorEl.classList.add('open');
+      inspBadgeEl.textContent = pin.id;
+      inspBadgeEl.className = `pin-badge ${pin.status}`;
+      inspLabelEl.value = pin.label;
+      inspNoteEl.value = pin.note;
+      statusBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.status === pin.status));
+    }
+
+    function triggerPhotoPicker() {
+      photoInputEl.value = '';
+      photoInputEl.click();
+    }
+
+    function promptPhotoUrl() {
+      const url = prompt('Paste image URL or data:image/... URI:');
+      if (!url) return;
+      usePhoto(url.trim());
+    }
+
+    modeEnterBtnEl.addEventListener('click', () => setMode('enter'));
+    modeViewBtnEl.addEventListener('click', () => setMode('view'));
+
+    loadPhotoBtnEl.addEventListener('click', triggerPhotoPicker);
+    emptyLoadBtnEl.addEventListener('click', triggerPhotoPicker);
+    urlPhotoBtnEl.addEventListener('click', promptPhotoUrl);
+    emptyUrlBtnEl.addEventListener('click', promptPhotoUrl);
+    importBtnEl.addEventListener('click', () => { importInputEl.value = ''; importInputEl.click(); });
+
+    photoInputEl.addEventListener('change', (e) => applyPhotoFile(e.target.files && e.target.files[0]));
+
+    dropZoneEl.addEventListener('dragover', (e) => { e.preventDefault(); dropZoneEl.classList.add('drag-over'); });
+    dropZoneEl.addEventListener('dragleave', () => dropZoneEl.classList.remove('drag-over'));
+    dropZoneEl.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZoneEl.classList.remove('drag-over');
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) applyPhotoFile(file);
+    });
+
+    window.addEventListener('paste', (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          applyPhotoFile(item.getAsFile());
+          break;
+        }
+      }
+    });
+
+    pinLayerEl.addEventListener('click', (e) => {
+      if (e.target !== pinLayerEl) return;
+
+      // Close the keyboard, then carry on
+      const active = document.activeElement;
+      if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) active.blur();
+
+      if (mode !== 'enter') {
+        selectedId = null;
+        renderInspector();
+        render();
+        return;
+      }
+
+      const rect = pinLayerEl.getBoundingClientRect();
+      const newPin = {
+        id: state.nextId,
+        x: Number((((e.clientX - rect.left) / rect.width) * 100).toFixed(2)),
+        y: Number((((e.clientY - rect.top) / rect.height) * 100).toFixed(2)),
+        label: '',
+        note: '',
+        status: 'removed'
+      };
+      remember();
+      state.nextId = newPin.id + 1;
+      state.pins.push(newPin);
+      saveState();
+      selectPin(newPin.id);
+    });
+
+    cornerNameEl.addEventListener('input', () => { state.corner = cornerNameEl.value; saveState(); });
+    inspLabelEl.addEventListener('input', () => { const p = state.pins.find(x => x.id === selectedId); if (p) { p.label = inspLabelEl.value; saveState(); } });
+    inspNoteEl.addEventListener('input', () => { const p = state.pins.find(x => x.id === selectedId); if (p) { p.note = inspNoteEl.value; saveState(); } });
+
+    statusBtns.forEach(btn => btn.addEventListener('click', () => {
+      const p = state.pins.find(x => x.id === selectedId);
+      if (!p) return;
+      remember();
+      p.status = btn.dataset.status;
+      saveState();
+      render();
+    }));
+
+    deletePinBtnEl.addEventListener('click', () => {
+      if (selectedId === null) return;
+      remember();
+      state.pins = state.pins.filter(p => p.id !== selectedId);
+      selectedId = null;
+      saveState();
+      render();
+    });
+
+    closeInspBtnEl.addEventListener('click', () => { selectedId = null; render(); });
+
+    clearPinsBtnEl.addEventListener('click', () => {
+      if (!state.pins.length || !confirm('Clear all pins from this photo?')) return;
+      remember();
+      state.pins = [];
+      state.nextId = 1;
+      selectedId = null;
+      saveState();
+      render();
+    });
+
+    exportBtnEl.addEventListener('click', () => {
+      const data = { ...state, exportedAt: new Date().toISOString() };
+      download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), fileName('json'));
+    });
+
+    importInputEl.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed.pins)) throw new Error('no pins');
+          remember();
+          state.corner = String(parsed.corner || '');
+          if (parsed.photoDataUrl) state.photoDataUrl = parsed.photoDataUrl;
+          state.pins = cleanPins(parsed.pins);
+          state.nextId = Math.max(0, ...state.pins.map(p => p.id)) + 1;
+          selectedId = null;
+          render();
+          saveState();
+        } catch (_) { alert('That is not a PinMap backup file.'); }
+      };
+      reader.readAsText(file);
+    });
+
+    undoBtnEl.addEventListener('click', undo);
+    document.getElementById('imageBtn').addEventListener('click', saveImage);
+    document.getElementById('listBtn').addEventListener('click', () => { selectedId = null; partsEl.hidden = !partsEl.hidden; render(); });
+    moreMenuEl.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') moreMenuEl.open = false; });
+    document.addEventListener('pointerdown', (e) => { if (!moreMenuEl.contains(e.target)) moreMenuEl.open = false; });
+    photoEl.addEventListener('load', fitPhoto);
+    new ResizeObserver(fitPhoto).observe(dropZoneEl);
+
+    loadState();
+    setMode('enter');
+    render();
+  </script>
+</body>
+</html>
