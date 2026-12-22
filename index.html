@@ -326,12 +326,20 @@
     .more { position: relative; }
     .more summary { list-style: none; cursor: pointer; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; font-weight: 600; }
     .more summary::-webkit-details-marker { display: none; }
-    .menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+    .menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
     .status-msg { white-space: normal; }
     .parts { position: absolute; inset: 0; z-index: 10; overflow-y: auto; background: var(--bg); padding: 10px 12px; }
     .parts[hidden] { display: none; }
     .parts button { width: 100%; justify-content: flex-start; margin-bottom: 6px; text-align: left; white-space: normal; }
     .parts p { color: var(--muted); text-align: center; }
+    .toolbar { position: relative; gap: 5px; padding: 8px; }
+    .mode-btn { padding: 7px 10px; white-space: nowrap; }
+    .status-msg { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 15; background: var(--surface-2); border-radius: 999px; padding: 4px 10px; width: max-content; max-width: 90%; pointer-events: none; }
+    .status-msg:empty { display: none; }
+    .inspector-top { flex-wrap: wrap; }
+    #deletePinBtn { margin-left: auto; }
+    .inspector-top #inspLabel { order: 1; flex-basis: 100%; }
+    .inspector textarea { height: 68px; }
   </style>
 </head>
 <body>
@@ -348,12 +356,12 @@
 
   <div class="toolbar">
     <div class="mode-toggle" role="group" aria-label="Pin mode">
-      <button id="modeEnterBtn" class="mode-btn enter active" type="button">Enter Pin</button>
-      <button id="modeViewBtn" class="mode-btn view" type="button">View Pin</button>
+      <button id="modeEnterBtn" class="mode-btn enter active" type="button">Add pin</button>
+      <button id="modeViewBtn" class="mode-btn view" type="button">View</button>
     </div>
     <button id="loadPhotoBtn" class="primary" type="button">Photo</button>
     <button id="undoBtn" type="button" disabled>Undo</button>
-    <button id="listBtn" type="button">Parts list</button>
+    <button id="listBtn" type="button">List</button>
     <details id="moreMenu" class="more">
       <summary>More</summary>
       <div class="menu">
@@ -388,7 +396,7 @@
   </main>
 
   <div id="hintBar" class="hint-bar">
-    Enter Pin: tap photo to drop &bull; View Pin: tap pins to inspect &bull; Drag any pin to nudge
+    Add pin: tap photo to drop &bull; View: tap pins to inspect &bull; Drag any pin to nudge
   </div>
 
   <section id="inspector" class="inspector">
@@ -398,7 +406,7 @@
       <button id="deletePinBtn" class="danger" type="button">Del</button>
       <button id="closeInspBtn" type="button">Done</button>
     </div>
-    <textarea id="inspNote" placeholder="Notes, tool size, grease/threadlock, torque spec..."></textarea>
+    <textarea id="inspNote" placeholder="Notes: tool size, grease, torque..."></textarea>
     <div class="status-bar">
       <button class="status-btn removed" data-status="removed" type="button">Removed</button>
       <button class="status-btn refitted" data-status="refitted" type="button">Refitted</button>
@@ -620,8 +628,8 @@
       modeViewBtnEl.classList.toggle('active', mode === 'view');
       pinLayerEl.classList.toggle('view-mode', mode === 'view');
       hintBarEl.textContent = mode === 'enter'
-        ? 'Enter Pin: tap photo to drop • Drag pin to nudge • Tap pin to inspect'
-        : 'View Pin: tap pins to read/edit notes & status • Drag pin to nudge • No new pins';
+        ? 'Add pin: tap photo to drop • Drag pin to nudge • Tap pin to inspect'
+        : 'View: tap pins to read/edit notes & status • Drag pin to nudge • No new pins';
     }
 
     function loadState() {
