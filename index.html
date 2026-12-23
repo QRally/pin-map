@@ -337,9 +337,24 @@
     .status-msg { position: absolute; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); z-index: 15; background: var(--surface-2); border-radius: 999px; padding: 4px 10px; width: max-content; max-width: 90%; pointer-events: none; }
     .status-msg:empty { display: none; }
     .inspector-top { flex-wrap: wrap; }
-    #deletePinBtn { margin-left: auto; }
+    #closeInspBtn { margin-left: auto; }
+    #deletePinBtn { width: 100%; justify-content: center; margin-top: 14px; }
     .inspector-top #inspLabel { order: 1; flex-basis: 100%; }
     .inspector textarea { height: 68px; }
+    #sheet { display: none; }
+    @media print {
+      @page { margin: 12mm; }
+      body { display: block; height: auto; overflow: visible; background: #fff; color: #000; }
+      body > * { display: none !important; }
+      body > #sheet { display: block !important; }
+      #sheet h1 { font-size: 16pt; margin: 0 0 2mm; }
+      #sheet p { font-size: 10pt; margin: 0 0 4mm; }
+      #sheet img { display: block; max-width: 100%; max-height: 130mm; margin: 0 auto 5mm; }
+      #sheet table { width: 100%; border-collapse: collapse; font-size: 11pt; }
+      #sheet th, #sheet td { border: 1px solid #000; padding: 1.5mm 2mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+      #sheet td { white-space: pre-wrap; }
+      #sheet tr { break-inside: avoid; }
+    }
   </style>
 </head>
 <body>
@@ -365,11 +380,14 @@
     <details id="moreMenu" class="more">
       <summary>More</summary>
       <div class="menu">
+        <button id="replacePhotoBtn" type="button">Replace photo (keep pins)</button>
         <button id="urlPhotoBtn" type="button">Image URL</button>
+        <button id="printBtn" type="button">Print job sheet</button>
         <button id="imageBtn" type="button">Save marked-up image</button>
         <button id="exportBtn" type="button">Back up job (JSON)</button>
         <button id="importBtn" type="button">Restore job (JSON)</button>
         <button id="clearPinsBtn" class="danger" type="button">Clear pins</button>
+        <button id="newJobBtn" class="danger" type="button">New job (clear all)</button>
       </div>
     </details>
     <span id="statusMsg" class="status-msg"></span>
@@ -403,7 +421,6 @@
     <div class="inspector-top">
       <span id="inspBadge" class="pin-badge removed">1</span>
       <input id="inspLabel" type="text" placeholder="Part / fastener name (e.g. Return spring)" aria-label="Part name" />
-      <button id="deletePinBtn" class="danger" type="button">Del</button>
       <button id="closeInspBtn" type="button">Done</button>
     </div>
     <textarea id="inspNote" placeholder="Notes: tool size, grease, torque..."></textarea>
@@ -412,7 +429,10 @@
       <button class="status-btn refitted" data-status="refitted" type="button">Refitted</button>
       <button class="status-btn torqued" data-status="torqued" type="button">Torqued</button>
     </div>
+    <button id="deletePinBtn" class="danger" type="button">Delete pin</button>
   </section>
+
+  <div id="sheet"></div>
 
   <script>
     const STORAGE_KEY = 'rodge_teardown_pinmap_v3';
@@ -517,16 +537,20 @@
       photoEl.style.height = `${Math.floor(photoEl.naturalHeight * scale)}px`;
     }
 
-    function usePhoto(src) {
-      if (state.pins.length && !confirm('Start a new photo? Current pins will be cleared (Undo brings them back).')) return;
+    function usePhoto(src, keepPins = false) {
+      // Pins with no photo means the photo could not be saved, so keep them
+      const keep = keepPins || !state.photoDataUrl;
+      if (!keep && state.pins.length && !confirm('Start a new photo? Current pins will be cleared (Undo brings them back).')) return;
       remember();
       state.photoDataUrl = src;
-      state.pins = [];
-      state.nextId = 1;
+      if (!keep) {
+        state.pins = [];
+        state.nextId = 1;
+      }
       selectedId = null;
       partsEl.hidden = true;
       render();
-      setStatus('Photo loaded');
+      setStatus(keep && state.pins.length ? 'Photo loaded, pins kept. Check their positions.' : 'Photo loaded');
       saveState();
     }
 
@@ -564,8 +588,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    function saveImage() {
-      if (!state.photoDataUrl || !photoEl.naturalWidth) return setStatus('Load a photo first');
+    function markedCanvas() {
       const c = document.createElement('canvas');
       c.width = photoEl.naturalWidth;
       c.height = photoEl.naturalHeight;
@@ -588,11 +611,50 @@
         ctx.fillStyle = p.status === 'refitted' ? '#fff' : '#000';
         ctx.fillText(p.id, x, y);
       });
+      return c;
+    }
+
+    function saveImage() {
+      if (!state.photoDataUrl || !photoEl.naturalWidth) return setStatus('Load a photo first');
+      const c = markedCanvas();
       try {
         c.toBlob(b => b && download(b, fileName('png')), 'image/png');
       } catch (_) {
         setStatus('That web image cannot be saved. Load it as a file instead.');
       }
+    }
+
+    function printSheet() {
+      if (!state.photoDataUrl || !photoEl.naturalWidth) return setStatus('Load a photo first');
+      let src;
+      try {
+        src = markedCanvas().toDataURL('image/jpeg', 0.92);
+      } catch (_) {
+        return setStatus('That web image cannot be printed. Load it as a file instead.');
+      }
+      const sheet = document.getElementById('sheet');
+      sheet.innerHTML = '';
+      const add = (parent, tag, text) => {
+        const el = document.createElement(tag);
+        if (text !== undefined) el.textContent = text;
+        parent.appendChild(el);
+        return el;
+      };
+      add(sheet, 'h1', state.corner || 'Teardown job sheet');
+      add(sheet, 'p', `Printed ${new Date().toLocaleDateString('en-GB')}`);
+      const img = add(sheet, 'img');
+      if (state.pins.length) {
+        const table = add(sheet, 'table');
+        const head = add(add(table, 'thead'), 'tr');
+        ['No.', 'Part / fastener', 'Notes', 'Status'].forEach(t => add(head, 'th', t));
+        const body = add(table, 'tbody');
+        [...state.pins].sort((a, b) => a.id - b.id).forEach(p => {
+          const row = add(body, 'tr');
+          [p.id, p.label, p.note, p.status[0].toUpperCase() + p.status.slice(1)].forEach(t => add(row, 'td', t));
+        });
+      }
+      img.onload = () => window.print();
+      img.src = src;
     }
 
     function renderParts() {
@@ -654,7 +716,7 @@
       } catch (_) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...state, photoDataUrl: null }));
-          setStatus('Photo in memory only');
+          setStatus('Photo too big to save. Pins are saved.');
         } catch (_) {}
       }
     }
@@ -665,13 +727,13 @@
       cntTorquedEl.textContent = `Torqued ${state.pins.filter(p => p.status === 'torqued').length}`;
     }
 
-    function applyPhotoFile(file) {
+    function applyPhotoFile(file, keepPins = false) {
       if (!file || !file.type.startsWith('image/')) {
         setStatus('Select an image file');
         return;
       }
       const reader = new FileReader();
-      reader.onload = () => shrink(reader.result).then(usePhoto, () => setStatus('Could not open that image'));
+      reader.onload = () => shrink(reader.result).then(src => usePhoto(src, keepPins), () => setStatus('Could not open that image'));
       reader.onerror = () => setStatus('Viewer blocked file read');
       reader.readAsDataURL(file);
     }
@@ -687,6 +749,9 @@
       } else {
         canvasWrapEl.classList.remove('has-photo');
         emptyStateEl.style.display = 'block';
+        emptyStateEl.querySelector('p').textContent = state.pins.length
+          ? 'Your pins are saved but the photo is not. Choose the same photo to carry on.'
+          : 'Load a teardown photo, then tap it to pin each part or fastener.';
       }
 
       fitPhoto();
@@ -773,7 +838,10 @@
       statusBtns.forEach(btn => btn.classList.toggle('active', btn.dataset.status === pin.status));
     }
 
-    function triggerPhotoPicker() {
+    let pickerKeepsPins = false;
+
+    function triggerPhotoPicker(keepPins) {
+      pickerKeepsPins = keepPins === true;
       photoInputEl.value = '';
       photoInputEl.click();
     }
@@ -781,7 +849,13 @@
     function promptPhotoUrl() {
       const url = prompt('Paste image URL or data:image/... URI:');
       if (!url) return;
-      usePhoto(url.trim());
+      // Only switch once the link is known to work
+      const src = url.trim();
+      const test = new Image();
+      test.onload = () => usePhoto(src);
+      test.onerror = () => setStatus('That link did not load. Nothing changed.');
+      setStatus('Checking link...');
+      test.src = src;
     }
 
     modeEnterBtnEl.addEventListener('click', () => setMode('enter'));
@@ -793,7 +867,7 @@
     emptyUrlBtnEl.addEventListener('click', promptPhotoUrl);
     importBtnEl.addEventListener('click', () => { importInputEl.value = ''; importInputEl.click(); });
 
-    photoInputEl.addEventListener('change', (e) => applyPhotoFile(e.target.files && e.target.files[0]));
+    photoInputEl.addEventListener('change', (e) => applyPhotoFile(e.target.files && e.target.files[0], pickerKeepsPins));
 
     dropZoneEl.addEventListener('dragover', (e) => { e.preventDefault(); dropZoneEl.classList.add('drag-over'); });
     dropZoneEl.addEventListener('dragleave', () => dropZoneEl.classList.remove('drag-over'));
@@ -861,8 +935,11 @@
     deletePinBtnEl.addEventListener('click', () => {
       if (selectedId === null) return;
       remember();
-      state.pins = state.pins.filter(p => p.id !== selectedId);
+      const id = selectedId;
+      state.pins = state.pins.filter(p => p.id !== id);
+      if (id === state.nextId - 1) state.nextId = Math.max(0, ...state.pins.map(p => p.id)) + 1;
       selectedId = null;
+      setStatus(`Pin ${id} deleted. Undo brings it back.`);
       saveState();
       render();
     });
@@ -875,6 +952,18 @@
       state.pins = [];
       state.nextId = 1;
       selectedId = null;
+      saveState();
+      render();
+    });
+
+    document.getElementById('replacePhotoBtn').addEventListener('click', () => triggerPhotoPicker(true));
+
+    document.getElementById('newJobBtn').addEventListener('click', () => {
+      if (!confirm('Clear the photo, pins and job name? Save or print first if you need them.')) return;
+      remember();
+      state = { corner: '', photoDataUrl: null, pins: [], nextId: 1 };
+      selectedId = null;
+      partsEl.hidden = true;
       saveState();
       render();
     });
@@ -906,6 +995,7 @@
     });
 
     undoBtnEl.addEventListener('click', undo);
+    document.getElementById('printBtn').addEventListener('click', printSheet);
     document.getElementById('imageBtn').addEventListener('click', saveImage);
     document.getElementById('listBtn').addEventListener('click', () => { selectedId = null; partsEl.hidden = !partsEl.hidden; render(); });
     moreMenuEl.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') moreMenuEl.open = false; });
